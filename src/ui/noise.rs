@@ -1,25 +1,47 @@
-//! Đối chiếu Robust SVM với SVM thường: cùng C, cùng đi qua gốc tọa độ, chỉ khác là SVM có ρ = 0.
+//! Đối chiếu Robust SVM với SVM: cùng C, cùng đi qua gốc tọa độ, chỉ khác là SVM có ρ = 0.
+//! Mức nhiễu t chỉ là tham số của Robust SVM nên mọi số liệu của SVM đứng yên khi đổi t.
 
 use super::chart::*;
 use crate::state::*;
 use leptos::prelude::*;
-use ml::models::{Classifier, Robust, Spec};
+use ml::{
+    metrics::{roc, Confusion},
+    models::Robust,
+    project::Plane,
+};
 use std::sync::Arc;
 
-const STEPS: usize = 100;
+/// Chỉ số của một nghiệm trên tập kiểm tra, hoặc trên tập học nếu không chia tập kiểm tra.
+#[derive(Clone, Copy, PartialEq)]
+pub struct Score {
+    pub accuracy: Option<f64>,
+    pub f1: Option<f64>,
+    pub auc: Option<f64>,
+}
 
+impl Score {
+    pub fn new(w: [f64; 2], plane: &Plane) -> Self {
+        let scores: Vec<f64> = plane.p.iter().map(|p| w[0] * p[0] + w[1] * p[1]).collect();
+        let set = if plane.test.is_empty() { &plane.train } else { &plane.test };
+        let c = Confusion::new(&scores, &plane.y, set);
+        Score { accuracy: c.accuracy(), f1: c.f1(), auc: roc(&scores, &plane.y, set).map(|r| r.1) }
+    }
+}
+
+pub fn measured_on(plane: &Plane) -> &'static str {
+    if plane.test.is_empty() { "tập học" } else { "tập kiểm tra" }
+}
+
+/// Kết quả với mọi mức t, tính một lần cho mỗi bài toán, C và ngưỡng dừng.
 #[derive(Clone, PartialEq)]
 pub struct Noise {
-    /// Phần tử 0 là SVM, phần tử 1 là Robust SVM.
-    w: [[f64; 2]; 2],
-    t: f64,
-    rho: f64,
-    /// Độ chính xác theo t (phần trăm của ρ_crit) khi mỗi điểm lệch theo hướng xấu nhất.
-    curve: [Line; 2],
-    clean: [f64; 2],
-    worst: [f64; 2],
-    on_test: bool,
+    /// Nghiệm và chỉ số tại t = 0, 5, …, 90%. Phần tử đầu chính là SVM.
+    steps: Vec<([f64; 2], Score)>,
+    set: &'static str,
 }
+
+const STEP: usize = 5;
+const TOP: usize = 90;
 
 pub fn noise(s: State) -> Option<Arc<Noise>> {
     if s.model.get() != ROBUST {
@@ -30,60 +52,55 @@ pub fn noise(s: State) -> Option<Arc<Noise>> {
     if !plane.both_classes_in_train() {
         return None;
     }
-    let Spec::Robust { c, t, tol, .. } = s.spec_of(ROBUST) else { return None };
-    let make = |t| Robust::new(plane.clone(), c, t, tol, None);
-    let rho_crit = make(1.0).margin_radius();
-    let w = [0.0, t].map(|t| make(t).solve(ROBUST_LIMIT, |_| ()).w);
-    let on_test = !plane.test.is_empty();
-    let set = if on_test { &plane.test } else { &plane.train };
-    // Lệch tối đa ρ làm khoảng cách có dấu tới biên giảm đúng ρ.
-    let accuracy = |w: [f64; 2], rho: f64| {
-        let norm = w[0].hypot(w[1]);
-        let right = |&&i: &&usize| {
-            let f = w[0] * plane.p[i][0] + w[1] * plane.p[i][1];
-            if plane.y[i] == 1 { f > rho * norm } else { -f >= rho * norm }
-        };
-        set.iter().filter(right).count() as f64 / set.len() as f64
-    };
-    Some(Arc::new(Noise {
-        curve: w.map(|w| {
-            (0..=STEPS).map(|i| [i as f64, accuracy(w, rho_crit * i as f64 / STEPS as f64)]).collect()
-        }),
-        clean: w.map(|w| accuracy(w, 0.0)),
-        worst: w.map(|w| accuracy(w, t * rho_crit)),
-        rho: t * rho_crit,
-        w,
-        t,
-        on_test,
-    }))
+    // Không đọc t ở đây: kéo thanh trượt t thì không phải giải lại.
+    let (c, tol) = (PENALTIES[s.penalty.get()], GAP_TOLS[s.gap_tol.get()]);
+    let steps = (0..=TOP / STEP)
+        .map(|i| {
+            let t = (i * STEP) as f64 / 100.0;
+            let w = Robust::new(plane.clone(), c, t, tol, None).solve(ROBUST_LIMIT, |_| ()).w;
+            (w, Score::new(w, plane))
+        })
+        .collect();
+    Some(Arc::new(Noise { steps, set: measured_on(plane) }))
 }
 
 impl Noise {
-    pub fn chart(&self) -> Chart {
-        let [svm, robust] = self.curve.clone();
+    /// Một chỉ số theo t. Đường SVM nằm ngang vì SVM không có t.
+    pub fn chart(&self, name: &str, unit: Unit, t: usize, get: fn(&Score) -> Option<f64>) -> Chart {
+        let line = |fixed: bool| -> Line {
+            let at = |i: usize| get(&self.steps[if fixed { 0 } else { i }].1).unwrap_or(f64::NAN);
+            (0..self.steps.len()).map(|i| [(i * STEP) as f64, at(i)]).collect()
+        };
+        let lines = [line(true), line(false)];
+        let y = close_range(&lines);
+        let [svm, robust] = lines;
         Chart {
-            title: "Độ chính xác khi nhiễu tăng, hướng xấu nhất".into(),
-            x_label: "Mức nhiễu t (%)",
-            x: [0.0, 100.0],
-            y: [0.0, 1.0],
-            unit: Unit::Percent,
+            title: format!("{name} theo mức nhiễu t"),
+            x_label: "t (%)",
+            x: [0.0, TOP as f64],
+            y,
+            unit,
             series: vec![Series::line("SVM", "test", svm), Series::line("Robust SVM", "train", robust)],
-            marks: vec![100.0 * self.t],
+            marks: vec![t as f64],
             ..Default::default()
         }
     }
 }
 
+pub fn row<const N: usize>(name: &'static str, cells: [String; N]) -> impl IntoView {
+    view! { <tr><th scope="row">{name}</th>{cells.map(|c| view! { <td>{c}</td> }).collect_view()}</tr> }
+}
+
+pub fn decimal(v: Option<f64>) -> String {
+    v.map_or("–".into(), |v| vn(v, 3))
+}
+
 /// Bảng đối chiếu Robust SVM với SVM.
 #[component]
-pub fn NoiseTable(#[prop(into)] noise: Signal<Option<Arc<Noise>>>) -> impl IntoView {
+pub fn NoiseTable(s: State, #[prop(into)] noise: Signal<Option<Arc<Noise>>>) -> impl IntoView {
     move || {
         noise.get().map(|d| {
-            let row = |name: String, f: &dyn Fn(usize) -> String| {
-                view! { <tr><th scope="row">{name}</th><td>{f(0)}</td><td>{f(1)}</td></tr> }
-            };
-            let norm = |k: usize| d.w[k][0].hypot(d.w[k][1]);
-            let set = if d.on_test { "tập kiểm tra" } else { "tập học" };
+            let pair = [d.steps[0], d.steps[(s.radius.get() / STEP).min(d.steps.len() - 1)]];
             view! {
                 <div class="duel">
                     <h3>"Đối chiếu với SVM"</h3>
@@ -92,17 +109,16 @@ pub fn NoiseTable(#[prop(into)] noise: Signal<Option<Arc<Noise>>>) -> impl IntoV
                             <tr><td></td><th scope="col">"SVM"</th><th scope="col">"Robust SVM"</th></tr>
                         </thead>
                         <tbody>
-                            {row("w₁".into(), &|k| vn(d.w[k][0], 4))}
-                            {row("w₂".into(), &|k| vn(d.w[k][1], 4))}
-                            {row("Bề rộng lề 2/‖w‖".into(), &|k| vn(2.0 / norm(k), 3))}
-                            {row("Đúng khi không nhiễu".into(), &|k| percent(Some(d.clean[k])))}
-                            {row(format!("Đúng khi nhiễu ρ = {}", vn(d.rho, 3)), &|k| percent(Some(d.worst[k])))}
+                            {row("Accuracy", pair.map(|p| percent(p.1.accuracy)))}
+                            {row("F1", pair.map(|p| percent(p.1.f1)))}
+                            {row("AUC", pair.map(|p| decimal(p.1.auc)))}
+                            {row("w₁", pair.map(|p| vn(p.0[0], 4)))}
+                            {row("w₂", pair.map(|p| vn(p.0[1], 4)))}
+                            {row("Bề rộng lề 2/‖w‖", pair.map(|p| vn(2.0 / p.0[0].hypot(p.0[1]), 3)))}
                         </tbody>
                     </table>
                     <p class="note">
-                        {format!(
-                            "Cả hai dùng cùng C và đi qua gốc tọa độ; SVM là trường hợp ρ = 0. Độ chính xác tính trên {set}. Dòng có nhiễu giả sử mỗi điểm lệch ρ theo hướng xấu nhất.",
-                        )}
+                        {format!("Cả hai dùng cùng C và đi qua gốc tọa độ. Mức nhiễu t chỉ tác động tới Robust SVM; SVM không có t nên không đổi. Chỉ số tính trên {}.", d.set)}
                     </p>
                 </div>
             }

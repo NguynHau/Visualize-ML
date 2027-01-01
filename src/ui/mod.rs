@@ -3,6 +3,7 @@ mod controls;
 mod duel;
 mod noise;
 mod results;
+mod sweep;
 mod widgets;
 
 use crate::{engine, state::*};

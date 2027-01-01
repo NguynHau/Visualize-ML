@@ -1,6 +1,6 @@
 //! Kết quả: chỉ số, ma trận nhầm lẫn, biểu đồ và bảng so sánh.
 
-use super::{chart::*, duel::*, noise::*, widgets::*};
+use super::{chart::*, duel::*, noise::*, sweep::*, widgets::*};
 use crate::{engine, state::*};
 use gloo_timers::future::TimeoutFuture;
 use leptos::prelude::*;
@@ -130,7 +130,12 @@ pub fn Results() -> impl IntoView {
 enum View {
     Convergence,
     Screening,
-    Noise,
+    AccuracyByNoise,
+    F1ByNoise,
+    AucByNoise,
+    TimeByPenalty,
+    RateByPenalty,
+    VisitsByPenalty,
     Objective,
     Loss,
     Accuracy,
@@ -158,9 +163,12 @@ pub fn Analysis() -> impl IntoView {
 #[component]
 fn Charts(s: State) -> impl IntoView {
     let views = Memo::new(move |_| match s.model.get() {
-        ROBUST => vec![View::Noise, View::Objective, View::Accuracy, View::Spread, View::Roc],
+        ROBUST => vec![
+            View::AccuracyByNoise, View::F1ByNoise, View::AucByNoise, View::Objective, View::Accuracy, View::Spread, View::Roc,
+        ],
         SCREENED => vec![
-            View::Convergence, View::Screening, View::Objective, View::Accuracy, View::Spread, View::Roc,
+            View::TimeByPenalty, View::RateByPenalty, View::VisitsByPenalty, View::Convergence, View::Screening,
+            View::Objective, View::Accuracy, View::Spread, View::Roc,
         ],
         SVM | LOGISTIC => vec![View::Loss, View::Accuracy, View::Spread, View::Roc],
         // Với Perceptron, mất mát chính là tỉ lệ sai nên chỉ cần độ chính xác.
@@ -170,9 +178,13 @@ fn Charts(s: State) -> impl IntoView {
     });
     let both = Memo::new(move |_| duel(s));
     let plain = Memo::new(move |_| noise(s));
+    let steps = sweep(s);
+    let by_noise = move |name: &str, unit, get: fn(&Score) -> Option<f64>| {
+        plain.with(|d| d.as_ref().map_or(Default::default(), |d| d.chart(name, unit, s.radius.get(), get)))
+    };
     view! {
         <DuelTable duel=both />
-        <NoiseTable noise=plain />
+        <NoiseTable s noise=plain />
         <div class="charts">
             {move || {
                 views
@@ -182,7 +194,12 @@ fn Charts(s: State) -> impl IntoView {
                         let chart = Memo::new(move |_| match v {
                             View::Convergence => both.with(|d| d.as_ref().map_or(Default::default(), |d| d.convergence())),
                             View::Screening => both.with(|d| d.as_ref().map_or(Default::default(), |d| d.screening())),
-                            View::Noise => plain.with(|d| d.as_ref().map_or(Default::default(), |d| d.chart())),
+                            View::AccuracyByNoise => by_noise("Độ chính xác", Unit::Percent, |s| s.accuracy),
+                            View::F1ByNoise => by_noise("F1", Unit::Percent, |s| s.f1),
+                            View::AucByNoise => by_noise("AUC", Unit::Plain, |s| s.auc),
+                            View::TimeByPenalty => steps.with(|d| time_chart(s, d)),
+                            View::RateByPenalty => steps.with(|d| rate_chart(s, d)),
+                            View::VisitsByPenalty => steps.with(|d| visits_chart(s, d)),
                             _ => s.snapshot.with(|n| make_chart(s, n, v)),
                         });
                         view! { <LineChart chart /> }

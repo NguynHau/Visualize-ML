@@ -46,6 +46,8 @@ pub struct Chart {
     pub title: String,
     pub x_label: &'static str,
     pub x_digits: usize,
+    /// Tên của các hoành độ 0, 1, 2…; rỗng thì trục hoành là số.
+    pub x_names: Vec<String>,
     /// Chuỗi rỗng thì bỏ qua.
     pub series: Vec<Series>,
     pub x: [f64; 2],
@@ -78,6 +80,9 @@ pub fn scientific(v: f64) -> String {
 }
 
 impl Chart {
+    fn x_text(&self, x: f64, digits: usize) -> String {
+        self.x_names.get(x.round() as usize).cloned().unwrap_or_else(|| vn(x, digits))
+    }
     fn sx(&self, x: f64) -> f64 {
         100.0 * (x - self.x[0]) / (self.x[1] - self.x[0]).max(1e-9)
     }
@@ -117,7 +122,11 @@ impl Chart {
             Unit::Plain => vn(v, 3),
             Unit::Count => vn(v, 0),
             Unit::Percent => format!("{}%", vn(100.0 * v, 1)),
-            Unit::Log => scientific(10f64.powf(v)),
+            Unit::Log => match 10f64.powf(v) {
+                x if (0.01..10.0).contains(&x) => vn(x, 2),
+                x if (10.0..1e7).contains(&x) => vn(x, if x < 100.0 { 1 } else { 0 }),
+                x => scientific(x),
+            },
         }
     }
     fn ticks(range: [f64; 2], count: f64, whole: bool) -> (Vec<f64>, f64) {
@@ -143,6 +152,14 @@ pub fn zero_range(lines: &[Line]) -> [f64; 2] {
 pub fn accuracy_range(lines: &[Line; 2]) -> [f64; 2] {
     let low = lines.iter().flatten().map(|p| p[1]).filter(|v| v.is_finite()).fold(1.0, f64::min);
     [((low * 10.0 - 0.2).floor() / 10.0).clamp(0.0, 0.9), 1.0]
+}
+
+/// Khoảng trục tung ôm sát số liệu, rộng ít nhất 0,1 để chênh lệch nhỏ không bị phóng đại quá mức.
+pub fn close_range(lines: &[Line]) -> [f64; 2] {
+    let values = || lines.iter().flatten().map(|p| p[1]).filter(|v| v.is_finite());
+    let low = ((values().fold(1.0, f64::min) * 20.0 - 0.2).floor() / 20.0).clamp(0.0, 0.9);
+    let high = ((values().fold(0.0, f64::max) * 20.0 + 0.2).ceil() / 20.0).min(1.0);
+    [low, high.max(low + 0.1)]
 }
 
 fn nearest(line: &Line, x: f64) -> Option<[f64; 2]> {
@@ -254,7 +271,7 @@ pub fn LineChart(#[prop(into)] chart: Signal<Chart>) -> impl IntoView {
                             let left = chart.with(|c| c.sx(x));
                             view! {
                                 <div class="tip" class:flip={left > 50.0} style:left=format!("{left}%")>
-                                    <b>{chart.with(|c| format!("{} {}", c.x_label, vn(x, c.x_digits)))}</b>
+                                    <b>{chart.with(|c| format!("{} {}", c.x_label, c.x_text(x, c.x_digits)))}</b>
                                     {chart.with(|c| {
                                         c.series
                                             .iter()
@@ -277,11 +294,11 @@ pub fn LineChart(#[prop(into)] chart: Signal<Chart>) -> impl IntoView {
             <div class="x-ticks" aria-hidden="true">
                 {move || {
                     chart.with(|c| {
-                        let (ticks, step) = Chart::ticks(c.x, 5.0, false);
+                        let (ticks, step) = Chart::ticks(c.x, if c.x_names.is_empty() { 5.0 } else { 10.0 }, !c.x_names.is_empty());
                         let digits = (-step.log10().floor()).max(0.0) as usize;
                         ticks
                             .into_iter()
-                            .map(|t| view! { <span style:left=format!("{}%", c.sx(t))>{vn(t, digits)}</span> })
+                            .map(|t| view! { <span style:left=format!("{}%", c.sx(t))>{c.x_text(t, digits)}</span> })
                             .collect_view()
                     })
                 }}

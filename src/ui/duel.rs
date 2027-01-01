@@ -1,6 +1,6 @@
-//! Giải cùng một bài toán Robust SVM bằng cả hai cách rồi đối chiếu nghiệm và khối lượng tính.
+//! Giải cùng một bài toán Robust SVM bằng cả hai cách rồi đối chiếu nghiệm và khối lượng tính, kèm SVM để tham chiếu.
 
-use super::chart::*;
+use super::{chart::*, noise::{decimal, measured_on, row, Score}};
 use crate::{engine, state::*};
 use leptos::prelude::*;
 use ml::models::{Moment, Robust, Solution, Spec};
@@ -10,10 +10,11 @@ const POINTS: usize = 240;
 
 #[derive(Clone, PartialEq)]
 pub struct Duel {
-    /// Phần tử 0 giải đủ mọi mẫu, phần tử 1 có sàng lọc.
-    solved: [Solution; 2],
+    /// Robust SVM giải đủ mọi mẫu, rồi có sàng lọc, rồi SVM (ρ = 0).
+    solved: [Solution; 3],
+    scores: [Score; 3],
     /// Thời gian giải trung bình, tính bằng mili giây.
-    time: [f64; 2],
+    time: [f64; 3],
     tol: f64,
     /// log₁₀ của khoảng cách đối ngẫu theo nghìn lượt tính mẫu.
     gap: [Line; 2],
@@ -23,6 +24,24 @@ pub struct Duel {
     off: f64,
     flipped: usize,
     points: usize,
+    set: &'static str,
+}
+
+/// Thời gian giải tính bằng mili giây: trung bình của từng loạt, lấy loạt nhanh nhất trong ba loạt.
+pub fn timed(make: impl Fn() -> Robust) -> f64 {
+    let batch = || {
+        // Đồng hồ trình duyệt chỉ chính xác cỡ 0,1 ms nên mỗi loạt lặp lại nhiều lần.
+        let (start, mut runs) = (engine::now(), 0);
+        loop {
+            make().solve(ROBUST_LIMIT, |_| ());
+            runs += 1;
+            let spent = engine::now() - start;
+            if spent > 2.0 {
+                return spent / runs as f64;
+            }
+        }
+    };
+    (0..3).map(|_| batch()).fold(f64::INFINITY, f64::min)
 }
 
 pub fn duel(s: State) -> Option<Arc<Duel>> {
@@ -35,21 +54,12 @@ pub fn duel(s: State) -> Option<Arc<Duel>> {
         return None;
     }
     let Spec::Robust { c, t, tol, rounds } = s.spec_of(SCREENED) else { return None };
-    let make = |k: usize| Robust::new(plane.clone(), c, t, tol, if k == 1 { rounds } else { None });
-    let mut logs: [Vec<Moment>; 2] = Default::default();
-    let solved = [0, 1].map(|k| make(k).solve(ROBUST_LIMIT, |m| logs[k].push(m)));
-    let time = [0, 1].map(|k| {
-        // Đồng hồ trình duyệt chỉ chính xác cỡ 0,1 ms nên lặp lại rồi lấy trung bình.
-        let (start, mut runs) = (engine::now(), 0);
-        loop {
-            make(k).solve(ROBUST_LIMIT, |_| ());
-            runs += 1;
-            let spent = engine::now() - start;
-            if spent > 5.0 {
-                return spent / runs as f64;
-            }
-        }
-    });
+    let make = |k: usize| {
+        Robust::new(plane.clone(), c, if k == 2 { 0.0 } else { t }, tol, if k == 1 { rounds } else { None })
+    };
+    let mut logs: [Vec<Moment>; 3] = Default::default();
+    let solved = [0, 1, 2].map(|k| make(k).solve(ROBUST_LIMIT, |m| logs[k].push(m)));
+    let time = [0, 1, 2].map(|k| timed(|| make(k)));
     let keep = |log: &[Moment], i: usize| i.is_multiple_of(log.len().div_ceil(POINTS)) || i + 1 == log.len();
     let gap = [0, 1].map(|k| {
         let log = &logs[k];
@@ -79,6 +89,8 @@ pub fn duel(s: State) -> Option<Arc<Duel>> {
         off: (a[0] - b[0]).hypot(a[1] - b[1]),
         flipped: plane.p.iter().filter(|&&p| f(a, p) != f(b, p)).count(),
         points: plane.p.len(),
+        scores: [0, 1, 2].map(|k| Score::new(solved[k].w, plane)),
+        set: measured_on(plane),
         solved,
         time,
         tol,
@@ -137,9 +149,12 @@ impl Duel {
 pub fn DuelTable(#[prop(into)] duel: Signal<Option<Arc<Duel>>>) -> impl IntoView {
     move || {
         duel.get().map(|d| {
-            let row = |name: &'static str, f: &dyn Fn(usize) -> String| {
-                view! { <tr><th scope="row">{name}</th><td>{f(0)}</td><td>{f(1)}</td></tr> }
-            };
+            // Cột theo thứ tự SVM, Robust SVM, + Safe screening.
+            let all = |f: &dyn Fn(usize) -> String| [f(2), f(0), f(1)];
+            let none = || "–".to_string();
+            let n = d.sets.iter().filter_map(|l| l.last()).map(|p| p[1]).sum::<f64>().max(1.0);
+            let share = |k: usize| percent(d.sets[k].last().map(|p| p[1] / n));
+            let rate = percent(d.sets[2].last().map(|p| 1.0 - p[1] / n));
             let s = &d.solved;
             let less = 1.0 - s[1].visits as f64 / s[0].visits.max(1) as f64;
             let work = if less >= 0.0 {
@@ -147,31 +162,38 @@ pub fn DuelTable(#[prop(into)] duel: Signal<Option<Arc<Duel>>>) -> impl IntoView
             } else {
                 format!("Với cấu hình này sàng lọc không có lợi: thêm {} lượt tính mẫu.", percent(Some(-less)))
             };
-            let stuck = s.iter().any(|s| !s.converged);
+            let stuck = s[..2].iter().any(|s| !s.converged);
             view! {
                 <div class="duel">
-                    <h3>"Đối chiếu hai nghiệm"</h3>
+                    <h3>"Đối chiếu nghiệm"</h3>
                     <table>
                         <thead>
-                            <tr><td></td><th scope="col">"Robust SVM"</th><th scope="col">"+ Safe screening"</th></tr>
+                            <tr><td></td><th scope="col">"SVM"</th><th scope="col">"Robust SVM"</th><th scope="col">"+ Safe screening"</th></tr>
                         </thead>
                         <tbody>
-                            {row("w₁", &|k| vn(s[k].w[0], 7))}
-                            {row("w₂", &|k| vn(s[k].w[1], 7))}
-                            {row("Mục tiêu P(w)", &|k| vn(s[k].primal, 7))}
-                            {row("Số epoch", &|k| s[k].epochs.to_string())}
-                            {row("Lượt tính mẫu", &|k| s[k].visits.to_string())}
-                            {row("Thời gian giải", &|k| format!("{} ms", vn(d.time[k], 2)))}
+                            {row("Accuracy", all(&|k| percent(d.scores[k].accuracy)))}
+                            {row("F1", all(&|k| percent(d.scores[k].f1)))}
+                            {row("AUC", all(&|k| decimal(d.scores[k].auc)))}
+                            {row("w₁", all(&|k| vn(s[k].w[0], 7)))}
+                            {row("w₂", all(&|k| vn(s[k].w[1], 7)))}
+                            {row("Mục tiêu robust P(w)", [none(), vn(s[0].primal, 7), vn(s[1].primal, 7)])}
+                            {row("Số epoch", all(&|k| s[k].epochs.to_string()))}
+                            {row("Lượt tính mẫu", all(&|k| s[k].visits.to_string()))}
+                            {row("Thời gian giải (ms)", all(&|k| vn(d.time[k], 3)))}
+                            {row("Tỉ lệ sàng lọc", [none(), none(), rate])}
+                            {row("R: loại", [none(), none(), share(0)])}
+                            {row("S: α = C", [none(), none(), share(1)])}
                         </tbody>
                     </table>
                     <p class="note">
                         {if stuck { "Chưa đạt ngưỡng dừng nên hai nghiệm có thể lệch thêm. " } else { "" }}
-                        "Hai nghiệm lệch "<b>"‖Δw‖ = "{scientific(d.off)}</b>
+                        "Hai nghiệm Robust SVM lệch "<b>"‖Δw‖ = "{scientific(d.off)}</b>
                         {format!(
-                            " (cận lý thuyết {}), {} / {} điểm bị phân loại khác nhau. {work}",
+                            " (cận lý thuyết {}), {} / {} điểm bị phân loại khác nhau. {work} SVM dùng cùng C và cùng bộ giải nhưng ρ = 0 nên không đổi theo t. Chỉ số tính trên {}.",
                             scientific(s[0].radius() + s[1].radius()),
                             d.flipped,
                             d.points,
+                            d.set,
                         )}
                     </p>
                 </div>

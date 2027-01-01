@@ -7,8 +7,8 @@ Trang web cho xem chín thuật toán phân loại nhị phân học và vẽ bi
 - **Dữ liệu:** 26 bộ có sẵn (xem [Nguồn](#nguồn)), mười một kiểu mô phỏng, tự chấm điểm bằng chuột, hoặc mở tệp CSV. Tệp CSV chỉ được đọc trên máy người dùng.
 - **Mô hình:** SVM (kernel thẳng, RBF, đa thức, sigmoid), Robust SVM, Robust SVM + Safe screening, Logistic Regression, Perceptron, KNN, cây quyết định, Gaussian Naive Bayes, LDA.
 - **Đánh giá:** chia tập học và tập kiểm tra theo từng lớp; độ chính xác, Precision, Recall, F1, AUC, ma trận nhầm lẫn, đường ROC, đường học theo epoch, độ chính xác theo K hoặc theo độ sâu cây, và bảng so sánh cả chín mô hình.
-- **Biểu đồ:** mất mát hoặc hàm mục tiêu, độ chính xác, phân bố điểm số của hai lớp, ROC; Robust SVM có thêm độ chính xác khi nhiễu tăng; bản có Safe screening có thêm đường hội tụ và số mẫu còn phải tính.
-- **Đối chiếu:** Robust SVM so với SVM (cùng C, ρ = 0) về nghiệm, bề rộng lề và độ chính xác khi có nhiễu; Robust SVM + Safe screening so với Robust SVM về nghiệm, số lượt tính mẫu và thời gian.
+- **Biểu đồ:** mất mát hoặc hàm mục tiêu, độ chính xác, phân bố điểm số của hai lớp, ROC; Robust SVM có thêm độ chính xác, F1 và AUC theo mức nhiễu t, đặt cạnh SVM; bản có Safe screening có thêm thời gian giải, tỉ lệ sàng lọc và lượt tính mẫu theo C, đường hội tụ và số mẫu còn phải tính.
+- **Đối chiếu:** Robust SVM so với SVM (cùng C, ρ = 0) về Accuracy, F1, AUC, nghiệm và bề rộng lề; Robust SVM + Safe screening so với SVM và Robust SVM, thêm số lượt tính mẫu, thời gian và tỉ lệ sàng lọc.
 - **Đưa về 2D:** chọn hai thành phần chính bất kỳ của PCA, hoặc hai đặc trưng gốc.
 
 ## Robust SVM và Safe screening
