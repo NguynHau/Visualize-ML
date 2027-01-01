@@ -1,0 +1,9 @@
+[build]
+target = "index.html"
+dist = "dist"
+# Đường dẫn tương đối để chạy được ở mọi thư mục con của GitHub Pages.
+public_url = "./"
+
+[serve]
+address = "127.0.0.1"
+port = 8080

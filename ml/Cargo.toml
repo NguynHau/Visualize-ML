@@ -1,0 +1,7 @@
+[package]
+name = "ml"
+version = "1.0.0"
+edition = "2021"
+description = "Thuật toán phân loại nhị phân viết bằng Rust thuần, không phụ thuộc thư viện ngoài"
+
+[dependencies]
