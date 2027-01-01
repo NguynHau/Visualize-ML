@@ -9,5 +9,6 @@ pub mod metrics;
 pub mod models;
 pub mod project;
 pub mod rng;
+pub mod stress;
 
 pub type Point = [f64; 2];

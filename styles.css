@@ -267,6 +267,8 @@ input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border: 0; bord
 .duel tbody tr { border-top: 1px solid var(--line); }
 .duel th:last-child, .duel td:last-child { padding-right: 0; }
 .duel { overflow-x: auto; }
+.shake { display: flex; flex-direction: column; gap: 18px; padding-block: 12px 18px; }
+.shake table { margin-top: 10px; }
 @media (max-width: 760px) { .duel table { font-size: 12.5px; } .duel th, .duel td { padding-inline: 4px; } }
 .duel .note { padding-top: 8px; }
 .duel .note b { font-weight: 600; color: var(--text); }

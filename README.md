@@ -9,6 +9,7 @@ Trang web cho xem chín thuật toán phân loại nhị phân học và vẽ bi
 - **Đánh giá:** chia tập học và tập kiểm tra theo từng lớp; độ chính xác, Precision, Recall, F1, AUC, ma trận nhầm lẫn, đường ROC, đường học theo epoch, độ chính xác theo K hoặc theo độ sâu cây, và bảng so sánh cả chín mô hình.
 - **Biểu đồ:** mất mát hoặc hàm mục tiêu, độ chính xác, phân bố điểm số của hai lớp, ROC; Robust SVM có thêm độ chính xác, F1 và AUC theo mức nhiễu t, đặt cạnh SVM; bản có Safe screening có thêm thời gian giải, tỉ lệ sàng lọc và lượt tính mẫu theo C, đường hội tụ và số mẫu còn phải tính.
 - **Đối chiếu:** Robust SVM so với SVM (cùng C, ρ = 0) về Accuracy, F1, AUC, nghiệm và bề rộng lề; Robust SVM + Safe screening so với SVM và Robust SVM, thêm số lượt tính mẫu, thời gian và tỉ lệ sàng lọc.
+- **Thử nhiễu ngẫu nhiên:** cộng nhiễu Gauss vào tập kiểm tra với độ mạnh tùy chọn, tách khỏi t, rồi so Accuracy, F1, AUC của SVM với Robust SVM qua nhiều lượt thử.
 - **Đưa về 2D:** chọn hai thành phần chính bất kỳ của PCA, hoặc hai đặc trưng gốc.
 
 ## Robust SVM và Safe screening

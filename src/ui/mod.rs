@@ -3,6 +3,7 @@ mod controls;
 mod duel;
 mod noise;
 mod results;
+mod shake;
 mod sweep;
 mod widgets;
 

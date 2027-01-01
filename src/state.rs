@@ -165,6 +165,8 @@ pub struct State {
     pub min_split: RwSignal<usize>,
     pub smoothing: RwSignal<usize>,
     pub shrinkage: RwSignal<usize>,
+    /// Độ mạnh của nhiễu cộng vào tập kiểm tra, phần trăm độ lệch chuẩn của dữ liệu.
+    pub test_noise: RwSignal<usize>,
 
     pub playing: RwSignal<bool>,
     pub speed: RwSignal<usize>,
@@ -314,6 +316,7 @@ impl State {
             min_split: RwSignal::new(0),
             smoothing: RwSignal::new(0),
             shrinkage: RwSignal::new(0),
+            test_noise: RwSignal::new(50),
             playing: RwSignal::new(true),
             speed: RwSignal::new(1),
             snapshot: RwSignal::new(Snapshot::default()),

@@ -1,6 +1,6 @@
 //! Kết quả: chỉ số, ma trận nhầm lẫn, biểu đồ và bảng so sánh.
 
-use super::{chart::*, duel::*, noise::*, sweep::*, widgets::*};
+use super::{chart::*, duel::*, noise::*, shake::ShakeTest, sweep::*, widgets::*};
 use crate::{engine, state::*};
 use gloo_timers::future::TimeoutFuture;
 use leptos::prelude::*;
@@ -185,6 +185,7 @@ fn Charts(s: State) -> impl IntoView {
     view! {
         <DuelTable duel=both />
         <NoiseTable s noise=plain />
+        <ShakeTest s />
         <div class="charts">
             {move || {
                 views
