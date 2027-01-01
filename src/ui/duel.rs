@@ -26,7 +26,7 @@ pub struct Duel {
 }
 
 pub fn duel(s: State) -> Option<Arc<Duel>> {
-    if !matches!(s.model.get(), ROBUST | SCREENED) {
+    if s.model.get() != SCREENED {
         return None;
     }
     let problem = s.problem.get().ok()?;

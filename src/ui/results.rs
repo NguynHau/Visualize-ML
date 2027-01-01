@@ -1,6 +1,6 @@
 //! Kết quả: chỉ số, ma trận nhầm lẫn, biểu đồ và bảng so sánh.
 
-use super::{chart::*, duel::*, widgets::*};
+use super::{chart::*, duel::*, noise::*, widgets::*};
 use crate::{engine, state::*};
 use gloo_timers::future::TimeoutFuture;
 use leptos::prelude::*;
@@ -130,6 +130,7 @@ pub fn Results() -> impl IntoView {
 enum View {
     Convergence,
     Screening,
+    Noise,
     Objective,
     Loss,
     Accuracy,
@@ -157,7 +158,8 @@ pub fn Analysis() -> impl IntoView {
 #[component]
 fn Charts(s: State) -> impl IntoView {
     let views = Memo::new(move |_| match s.model.get() {
-        ROBUST | SCREENED => vec![
+        ROBUST => vec![View::Noise, View::Objective, View::Accuracy, View::Spread, View::Roc],
+        SCREENED => vec![
             View::Convergence, View::Screening, View::Objective, View::Accuracy, View::Spread, View::Roc,
         ],
         SVM | LOGISTIC => vec![View::Loss, View::Accuracy, View::Spread, View::Roc],
@@ -167,8 +169,10 @@ fn Charts(s: State) -> impl IntoView {
         _ => vec![View::Spread, View::Roc],
     });
     let both = Memo::new(move |_| duel(s));
+    let plain = Memo::new(move |_| noise(s));
     view! {
         <DuelTable duel=both />
+        <NoiseTable noise=plain />
         <div class="charts">
             {move || {
                 views
@@ -178,6 +182,7 @@ fn Charts(s: State) -> impl IntoView {
                         let chart = Memo::new(move |_| match v {
                             View::Convergence => both.with(|d| d.as_ref().map_or(Default::default(), |d| d.convergence())),
                             View::Screening => both.with(|d| d.as_ref().map_or(Default::default(), |d| d.screening())),
+                            View::Noise => plain.with(|d| d.as_ref().map_or(Default::default(), |d| d.chart())),
                             _ => s.snapshot.with(|n| make_chart(s, n, v)),
                         });
                         view! { <LineChart chart /> }

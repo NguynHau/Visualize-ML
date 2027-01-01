@@ -434,6 +434,7 @@ impl Engine {
         let overlay = Overlay {
             margin_points: &margin_points,
             margin_radius: self.model.as_ref().map_or(0.0, |m| m.margin_radius()),
+            robust: matches!(self.spec, Some(Spec::Robust { .. })),
             screening: self.model.as_ref().and_then(|m| m.screening(&plot.view)),
             query: query.map(|q| (q, self.model.as_ref().map(|m| (m.score(q) > 0.0) as usize))),
             neighbors: query.and_then(|q| self.model.as_ref()?.neighbors(q)),
@@ -485,6 +486,7 @@ impl Engine {
             curve: self.curve.clone(),
             spread: spread(m.scores(), &p.plane.y),
             margins: matches!(m.loss_kind(), LossKind::Hinge | LossKind::RobustHinge(_)),
+            rho: m.margin_radius(),
         };
         if self.state.snapshot.with_untracked(|s| *s != snapshot) {
             self.state.snapshot.set(snapshot);

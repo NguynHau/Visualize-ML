@@ -11,9 +11,6 @@ pub fn Segmented(
     #[prop(into)] options: Signal<Vec<String>>,
     #[prop(into)] value: Signal<usize>,
     #[prop(into)] on_change: Callback<usize>,
-    /// Xếp dọc thay vì ngang.
-    #[prop(optional)]
-    vertical: bool,
 ) -> impl IntoView {
     let root = NodeRef::<html::Div>::new();
     let key = move |ev: web_sys::KeyboardEvent| {
@@ -36,7 +33,7 @@ pub fn Segmented(
     view! {
         <div
             node_ref=root
-            class=if vertical { "seg vertical" } else { "seg" }
+            class="seg"
             role="radiogroup"
             aria-label=label
             style=move || format!("--n:{};--i:{}", options.with(Vec::len).max(1), value.get())
@@ -132,7 +129,7 @@ pub fn Select(
                         .into_iter()
                         .enumerate()
                         .map(|(i, text)| {
-                            view! { <option value=i selected=move || value.get() == i>{text}</option> }
+                            view! { <option value=i prop:selected=move || value.get() == i>{text}</option> }
                         })
                         .collect_view()
                 }}

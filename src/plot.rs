@@ -62,6 +62,8 @@ pub struct Plot {
     heat: (Canvas, Ctx),
     points: (Canvas, Ctx),
     points_stale: bool,
+    /// Chấm nhỏ để vùng nhiễu hẹp vẫn lộ ra quanh điểm.
+    small: bool,
     verdicts: Option<Vec<Verdict>>,
     heat_grid: Option<Grid>,
     lines: Vec<(f32, Vec<Vec<[f32; 2]>>)>,
@@ -76,6 +78,7 @@ pub struct Plot {
 pub struct Overlay<'a> {
     pub margin_points: &'a [usize],
     pub margin_radius: f64,
+    pub robust: bool,
     pub screening: Option<Screening>,
     pub query: Option<(Point, Option<usize>)>,
     pub neighbors: Option<Neighbors>,
@@ -90,6 +93,7 @@ impl Plot {
             heat: new_canvas(),
             points: new_canvas(),
             points_stale: true,
+            small: false,
             verdicts: None,
             heat_grid: None,
             lines: Vec::new(),
@@ -194,6 +198,10 @@ impl Plot {
             self.verdicts = verdicts.cloned();
             self.points_stale = true;
         }
+        if self.small != o.robust {
+            self.small = o.robust;
+            self.points_stale = true;
+        }
         if self.points_stale {
             self.draw_points(problem);
             self.points_stale = false;
@@ -245,7 +253,7 @@ impl Plot {
             self.draw_bounds(s);
         }
         if o.margin_radius > 0.0 {
-            self.draw_discs(problem, o);
+            self.draw_discs(problem, o.margin_radius);
         } else if !o.margin_points.is_empty() {
             ctx.begin_path();
             for &i in o.margin_points {
@@ -297,23 +305,25 @@ impl Plot {
         self.set_dash(&[]);
     }
 
-    /// Vòng tròn nhiễu bán kính ρ quanh các vectơ hỗ trợ, gộp mỗi lớp thành một nét vẽ.
-    fn draw_discs(&self, problem: &Problem, o: &Overlay) {
-        let (ctx, pal) = (&self.ctx, self.palette());
-        let r = o.margin_radius * self.inner()[0] / (self.view.x1 - self.view.x0);
+    /// Vùng nhiễu: hình tròn bán kính ρ, đúng tỉ lệ trục, quanh mọi điểm học.
+    /// Mỗi lớp tô một lần nên chỗ chồng nhau không đậm lên.
+    fn draw_discs(&self, problem: &Problem, rho: f64) {
+        let (ctx, pal, plane) = (&self.ctx, self.palette(), &problem.plane);
+        let r = rho * self.inner()[0] / (self.view.x1 - self.view.x0);
         ctx.set_line_width(0.75);
         for (class, color) in pal.class.iter().enumerate() {
             ctx.begin_path();
-            for &i in o.margin_points.iter().filter(|&&i| problem.plane.y[i] as usize == class) {
-                let [x, y] = self.to_px(problem.plane.p[i]);
+            for &i in plane.train.iter().filter(|&&i| plane.y[i] as usize == class) {
+                let [x, y] = self.to_px(plane.p[i]);
                 ctx.move_to(x + r, y);
                 let _ = ctx.arc(x, y, r, 0.0, TAU);
             }
             ctx.set_fill_style_str(color);
             ctx.set_stroke_style_str(color);
-            ctx.set_global_alpha(0.1);
+            ctx.set_global_alpha(0.16);
             ctx.fill();
-            ctx.set_global_alpha(0.45);
+            // Nhiều điểm thì viền nhạt bớt để không thành lưới rối.
+            ctx.set_global_alpha(if plane.train.len() > 300 { 0.2 } else { 0.5 });
             ctx.stroke();
         }
         ctx.set_global_alpha(1.0);
@@ -426,7 +436,7 @@ impl Plot {
         let (ctx, pal, plane) = (&self.points.1, self.palette(), &problem.plane);
         let _ = ctx.set_transform(self.dpr, 0.0, 0.0, self.dpr, 0.0, 0.0);
         ctx.clear_rect(0.0, 0.0, self.size[0], self.size[1]);
-        let r = if plane.p.len() > 600 { 2.6 } else { 3.4 };
+        let r = if plane.p.len() > 600 { 2.6 } else { 3.4 } * if self.small { 0.72 } else { 1.0 };
         if let Some(v) = self.verdicts.as_ref().filter(|v| v.len() == plane.p.len()) {
             return self.draw_verdicts(problem, v, r);
         }

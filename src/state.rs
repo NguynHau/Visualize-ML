@@ -100,6 +100,8 @@ pub struct Snapshot {
     pub spread: [Line; 2],
     /// Mô hình có hai lề f(x) = ±1.
     pub margins: bool,
+    /// Bán kính vùng nhiễu ρ = t·ρ_crit của Robust SVM, các mô hình khác là 0.
+    pub rho: f64,
 }
 
 #[derive(Clone, Debug, PartialEq)]

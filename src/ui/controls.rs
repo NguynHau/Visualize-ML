@@ -342,7 +342,7 @@ fn ModelPanel() -> impl IntoView {
     view! {
         <section class="card">
             <h2>"Mô hình"</h2>
-            <Segmented label="Thuật toán" vertical=true options=Signal::stored(strings(MODELS))
+            <Select label="Thuật toán" options=Signal::stored(strings(MODELS))
                 value=s.model on_change=move |i| s.model.set(i) />
             <Swap key=s.model render=move |m| view! { <Params model=m /> } />
         </section>
@@ -372,9 +372,9 @@ fn Params(model: usize) -> impl IntoView {
     let robust = move || {
         view! {
             <Choice label="Hệ số phạt C" hint="Càng lớn thì càng ít chấp nhận điểm vượt lề." items=&PENALTIES value=s.penalty />
-            <Slider label="Mức nhiễu ρ / ρ_crit" hint="Từ 100% trở lên thì nghiệm tối ưu là w = 0."
+            <Slider label="Mức nhiễu t" hint="Bán kính vùng nhiễu ρ = t · ρ_crit, rộng dần theo t. Từ 100% thì nghiệm là w = 0."
                 value=s.radius on_change=move |v| s.radius.set(v)
-                max=Signal::stored(90usize) step=10 show=|v: usize| format!("{v}%") />
+                max=Signal::stored(90usize) step=10 show=move |v: usize| format!("{v}% (ρ = {})", vn(s.snapshot.with(|n| n.rho), 3)) />
         }
     };
     match model {

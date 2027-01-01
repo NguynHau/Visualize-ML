@@ -1,6 +1,7 @@
 mod chart;
 mod controls;
 mod duel;
+mod noise;
 mod results;
 mod widgets;
 
@@ -162,6 +163,7 @@ fn Stage() -> impl IntoView {
         (p.names.clone(), [n(0), n(1)], p.plane.test.len())
     })));
     let iterative = Memo::new(move |_| s.snapshot.with(|n| n.ready && n.iterative));
+    let rho = Memo::new(move |_| s.snapshot.with(|n| n.rho));
     let message = move || {
         if let Err(e) = s.problem.get() {
             return Some(e);
@@ -206,8 +208,7 @@ fn Stage() -> impl IntoView {
                 <span><i class="rule"></i>"Biên quyết định"</span>
                 {move || (s.model.get() <= SCREENED).then(|| view! { <span><i class="rule dashed"></i>"Lề f(x) = ±1"</span> })}
                 {move || match s.model.get() {
-                    ROBUST if s.radius.get() > 0 => Some(view! { <span><i class="disc"></i>"Vòng nhiễu ρ"</span> }.into_any()),
-                    SVM | ROBUST => Some(view! { <span><i class="dot halo"></i>"Điểm trong biên"</span> }.into_any()),
+                    SVM => Some(view! { <span><i class="dot halo"></i>"Điểm trong biên"</span> }.into_any()),
                     SCREENED => Some(view! {
                         <span><i class="rule lb"></i>"LB = 1"</span>
                         <span><i class="rule ub"></i>"UB = 1"</span>
@@ -217,6 +218,9 @@ fn Stage() -> impl IntoView {
                     }.into_any()),
                     _ => None,
                 }}
+                {move || (rho.get() > 0.0).then(|| view! {
+                    <span><i class="disc"></i>{format!("Vùng nhiễu, bán kính ρ = {}", vn(rho.get(), 3))}</span>
+                })}
                 <button type="button" class="btn quiet" on:click=save>"Lưu ảnh"</button>
             </div>
             <div class="canvas">

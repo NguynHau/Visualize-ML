@@ -7,8 +7,8 @@ Trang web cho xem chín thuật toán phân loại nhị phân học và vẽ bi
 - **Dữ liệu:** 26 bộ có sẵn (xem [Nguồn](#nguồn)), mười một kiểu mô phỏng, tự chấm điểm bằng chuột, hoặc mở tệp CSV. Tệp CSV chỉ được đọc trên máy người dùng.
 - **Mô hình:** SVM (kernel thẳng, RBF, đa thức, sigmoid), Robust SVM, Robust SVM + Safe screening, Logistic Regression, Perceptron, KNN, cây quyết định, Gaussian Naive Bayes, LDA.
 - **Đánh giá:** chia tập học và tập kiểm tra theo từng lớp; độ chính xác, Precision, Recall, F1, AUC, ma trận nhầm lẫn, đường ROC, đường học theo epoch, độ chính xác theo K hoặc theo độ sâu cây, và bảng so sánh cả chín mô hình.
-- **Biểu đồ:** mất mát hoặc hàm mục tiêu, độ chính xác, phân bố điểm số của hai lớp, ROC; với Robust SVM có thêm đường hội tụ và số mẫu còn phải tính sau mỗi vòng sàng lọc.
-- **Đối chiếu Robust SVM:** giải cùng bài toán bằng cả hai cách rồi so nghiệm, số lượt tính mẫu và thời gian.
+- **Biểu đồ:** mất mát hoặc hàm mục tiêu, độ chính xác, phân bố điểm số của hai lớp, ROC; Robust SVM có thêm độ chính xác khi nhiễu tăng; bản có Safe screening có thêm đường hội tụ và số mẫu còn phải tính.
+- **Đối chiếu:** Robust SVM so với SVM (cùng C, ρ = 0) về nghiệm, bề rộng lề và độ chính xác khi có nhiễu; Robust SVM + Safe screening so với Robust SVM về nghiệm, số lượt tính mẫu và thời gian.
 - **Đưa về 2D:** chọn hai thành phần chính bất kỳ của PCA, hoặc hai đặc trưng gốc.
 
 ## Robust SVM và Safe screening
@@ -16,6 +16,8 @@ Trang web cho xem chín thuật toán phân loại nhị phân học và vẽ bi
 Hai mục này giải cùng một bài toán nên phải cho cùng một nghiệm. Safe screening chỉ bớt việc: mẫu chắc chắn có α = 0 (tập R) bị bỏ, mẫu chắc chắn có α = C (tập S) gộp thành một số hạng cố định, và chỉ tập F còn phải tối ưu.
 
 Cả hai dừng khi khoảng cách đối ngẫu P(w) − D(α) trên **toàn bộ** tập học không quá 10⁻⁸. Vì P lồi mạnh, mỗi nghiệm khi đó cách nghiệm đúng không quá √(2·10⁻⁸) ≈ 1,4·10⁻⁴. Kiểm thử `both_robust_solvers_agree_on_every_dataset` chạy 26 bộ dữ liệu × 16 cấu hình (C, ρ): hai nghiệm lệch nhau tối đa 2,1·10⁻⁵, và safe screening dùng ít hơn 57% lượt tính mẫu. Sàng lọc có thể cần nhiều epoch hơn, nhưng mỗi epoch rẻ hơn.
+
+Trên đồ thị, mỗi điểm học có một vùng nhiễu hình tròn bán kính ρ = t·ρ_crit, vẽ đúng tỉ lệ trục và rộng dần theo t.
 
 ## Chạy trên máy
 
